@@ -1,0 +1,28 @@
+name: IOSCam
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGNING_ALLOWED: "NO"
+targets:
+  IOSCam:
+    type: application
+    platform: iOS
+    sources: [IOSCam]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.ioscam
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: IOSCam/Info.plist
+      properties:
+        CFBundleDisplayName: IOSCam
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSCameraUsageDescription: Камера нужна для трансляции видео на компьютер.
+        NSMicrophoneUsageDescription: Микрофон нужен для передачи звука на компьютер.
+        NSLocalNetworkUsageDescription: Нужен для передачи видео по локальной сети.
