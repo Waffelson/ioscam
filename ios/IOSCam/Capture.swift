@@ -88,25 +88,27 @@ final class CaptureController: NSObject, AVCaptureVideoDataOutputSampleBufferDel
         let dur = CMTime(value: 1, timescale: CMTimeScale(s.fps))
         device.activeVideoMinFrameDuration = dur
         device.activeVideoMaxFrameDuration = dur
-        if fmt.isVideoHDRSupported {
-            device.automaticallyAdjustsVideoHDREnabled = false
-            device.isVideoHDREnabled = s.hdr
-        }
         if s.hdr {
+            // HLG BT.2020 выбирается только цветовым пространством 10-битного формата
             if fmt.supportedColorSpaces.contains(.HLG_BT2020) { device.activeColorSpace = .HLG_BT2020 }
-        } else if fmt.supportedColorSpaces.contains(.sRGB) {
-            device.activeColorSpace = .sRGB
+        } else {
+            if fmt.isVideoHDRSupported {
+                device.automaticallyAdjustsVideoHDREnabled = false
+                device.isVideoHDREnabled = false
+            }
+            if fmt.supportedColorSpaces.contains(.sRGB) { device.activeColorSpace = .sRGB }
         }
         device.unlockForConfiguration()
 
         let vo = AVCaptureVideoDataOutput()
         let pf = s.hdr ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
                        : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        vo.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pf]
         vo.alwaysDiscardsLateVideoFrames = true
         vo.setSampleBufferDelegate(self, queue: queue)
         guard session.canAddOutput(vo) else { throw CaptureError.cannotAdd }
         session.addOutput(vo)
+        guard vo.availableVideoPixelFormatTypes.contains(pf) else { throw CaptureError.noFormat }
+        vo.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: pf]
         if let c = vo.connection(with: .video) {
             if #available(iOS 17.0, *) {
                 if c.isVideoRotationAngleSupported(0) { c.videoRotationAngle = 0 }
