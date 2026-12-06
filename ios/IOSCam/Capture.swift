@@ -119,15 +119,6 @@ final class CaptureController: NSObject, AVCaptureVideoDataOutputSampleBufferDel
            let ai = try? AVCaptureDeviceInput(device: mic), session.canAddInput(ai) {
             session.addInput(ai)
             let ao = AVCaptureAudioDataOutput()
-            ao.audioSettings = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: 48000,
-                AVNumberOfChannelsKey: 1,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
-                AVLinearPCMIsNonInterleaved: false
-            ]
             ao.setSampleBufferDelegate(self, queue: audioQueue)
             if session.canAddOutput(ao) { session.addOutput(ao) }
         }

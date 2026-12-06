@@ -13,6 +13,7 @@ final class StreamEngine: ObservableObject {
     private let capture = CaptureController()
     private let server = StreamServer()
     private var encoder: VideoEncoder?
+    private let audioConv = AudioConv()
 
     init() {
         settings = StreamSettings.load()
@@ -146,12 +147,7 @@ final class StreamEngine: ObservableObject {
     }
 
     private func handleAudio(_ sb: CMSampleBuffer) {
-        guard server.hasClient, let bb = CMSampleBufferGetDataBuffer(sb) else { return }
-        var length = 0
-        var ptr: UnsafeMutablePointer<Int8>?
-        guard CMBlockBufferGetDataPointer(bb, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &length, dataPointerOut: &ptr) == kCMBlockBufferNoErr,
-              let base = ptr, length > 0 else { return }
-        let payload = Data(bytes: base, count: length)
+        guard server.hasClient, let payload = audioConv.convert(sb), !payload.isEmpty else { return }
         let t = max(0, CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sb)))
         let pkt = Packet.make(type: .audio, flags: 0, pts: UInt64(t * 1_000_000), payload: payload)
         server.send(pkt, isVideo: false, isKey: false)
@@ -176,5 +172,41 @@ final class StreamEngine: ObservableObject {
             }
         }
         return res
+    }
+}
+
+
+/// Приводит звук микрофона к PCM s16le, 48 кГц, mono.
+final class AudioConv {
+    private let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 48000, channels: 1, interleaved: true)!
+    private var converter: AVAudioConverter?
+    private var inFormat: AVAudioFormat?
+
+    func convert(_ sb: CMSampleBuffer) -> Data? {
+        guard let fd = CMSampleBufferGetFormatDescription(sb) else { return nil }
+        let inFmt = AVAudioFormat(cmAudioFormatDescription: fd)
+        if converter == nil || inFormat != inFmt {
+            converter = AVAudioConverter(from: inFmt, to: outFormat)
+            inFormat = inFmt
+        }
+        guard let conv = converter else { return nil }
+        let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sb))
+        guard frames > 0, let inBuf = AVAudioPCMBuffer(pcmFormat: inFmt, frameCapacity: frames) else { return nil }
+        inBuf.frameLength = frames
+        guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sb, at: 0, frameCount: Int32(frames),
+                                                           into: inBuf.mutableAudioBufferList) == noErr else { return nil }
+        let cap = AVAudioFrameCount(Double(frames) * 48000.0 / inFmt.sampleRate) + 64
+        guard let outBuf = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: cap) else { return nil }
+        var fed = false
+        var err: NSError?
+        conv.convert(to: outBuf, error: &err) { _, status in
+            if fed { status.pointee = .noDataNow; return nil }
+            fed = true
+            status.pointee = .haveData
+            return inBuf
+        }
+        if err != nil { return nil }
+        guard let ch = outBuf.int16ChannelData, outBuf.frameLength > 0 else { return nil }
+        return Data(bytes: ch[0], count: Int(outBuf.frameLength) * 2)
     }
 }

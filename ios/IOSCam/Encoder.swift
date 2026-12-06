@@ -22,12 +22,11 @@ final class VideoEncoder {
     }
 
     func start(width: Int, height: Int, fps: Int, bitrate: Int) -> Bool {
-        let spec: [CFString: Any] = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: true]
         var out: VTCompressionSession?
         let st = VTCompressionSessionCreate(
             allocator: nil, width: Int32(width), height: Int32(height),
             codecType: hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264,
-            encoderSpecification: spec as CFDictionary, imageBufferAttributes: nil,
+            encoderSpecification: nil, imageBufferAttributes: nil,
             compressedDataAllocator: nil, outputCallback: nil, refcon: nil,
             compressionSessionOut: &out)
         guard st == noErr, let s = out else { return false }
